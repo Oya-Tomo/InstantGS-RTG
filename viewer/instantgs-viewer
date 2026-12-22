@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+import os
+import sys
+from importlib.metadata import distributions
+
+# A checkout on PYTHONPATH can expose source metadata before the installed wheel.
+for package in distributions(name="instantgs"):
+    viewer = package.locate_file("instantgs/viewer/instantgs-viewer")
+    if viewer.is_file():
+        os.execv(viewer, [sys.argv[0], *sys.argv[1:]])
+sys.exit("Cannot find the installed InstantGS viewer. Reinstall the instantgs package.")

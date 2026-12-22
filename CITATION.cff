@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "InstantGS"
+type: software
+authors:
+  - family-names: Kim
+    given-names: Jongyoon
+    affiliation: Seoul National University
+  - family-names: Won
+    given-names: Jungdam
+    affiliation: Seoul National University
+repository-code: "https://github.com/jonggul2/InstantGS"
+url: "https://jonggul2.github.io/instantgs/"
+license: Apache-2.0
+preferred-citation:
+  type: article
+  url: "https://arxiv.org/abs/2612.29510"
+  title: "InstantGS: Redesigning 3D Gaussian Splatting for Subsecond Training"
+  authors:
+    - family-names: Kim
+      given-names: Jongyoon
+    - family-names: Won
+      given-names: Jungdam
+  year: 2026

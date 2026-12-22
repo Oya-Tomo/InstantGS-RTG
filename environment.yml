@@ -1,0 +1,23 @@
+name: instantgs
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.11
+  - pip=22.3.1
+  - ninja
+  - glfw>=3.3
+  - glslang
+  - libvulkan-loader
+  - vulkan-headers
+  - gcc_linux-64=11
+  - gxx_linux-64=11
+  - cuda-version=12.9
+  - cuda-nvcc
+  - cuda-cudart-dev
+  - cuda-cccl
+  - pytorch=2.8.0=cuda129*
+  - pillow=12.3.0
+  - numpy
+  - pip:
+    - .

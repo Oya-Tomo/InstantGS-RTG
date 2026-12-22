@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.so
+build/
+dist/
+*.egg-info/
+.vscode
+output
+eval
+eval_quality
+data
+/360_v2.zip
+/360_extra_scenes.zip
+/tandt_db.zip
