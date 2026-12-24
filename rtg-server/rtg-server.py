@@ -138,7 +138,11 @@ def solve_poses(images: Path, workspace: Path, dataset: Path, image_count: int):
         output = workspace / "mapping"
         shutil.rmtree(output, ignore_errors=True)
         output.mkdir()
-        options = pycolmap.IncrementalPipelineOptions(multiple_models=False, min_model_size=3)
+        # A fresh start tries several first pairs: handheld photos often split, and the first group may be tiny.
+        options = pycolmap.IncrementalPipelineOptions(multiple_models=not start, min_model_size=3)
+        options.mapper.init_min_tri_angle = 8
+        options.mapper.abs_pose_min_num_inliers = 20
+        options.mapper.abs_pose_min_inlier_ratio = 0.15
         return list(pycolmap.incremental_mapping(database, images, output, options, start).values())
 
     candidates = map_images(model) if model.exists() else []
