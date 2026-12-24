@@ -1,0 +1,29 @@
+[project]
+name = "rtg-server"
+version = "0.1.0"
+description = "Builds a 3D Gaussian Splatting scene while its photos are being taken"
+requires-python = "==3.11.*"
+dependencies = [
+    "fastapi>=0.168",
+    "numpy>=2",
+    "pillow>=13",
+    "pycolmap>=4.2,<5",
+    "torch==2.8.0",
+    "uvicorn>=0.58",
+]
+
+[dependency-groups]
+# setup.py of InstantGS imports torch, so it is built without isolation and needs these in the environment.
+build = ["ninja", "setuptools<81", "wheel"]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu129" }
+
+[[tool.uv.index]]
+name = "pytorch-cu129"
+url = "https://download.pytorch.org/whl/cu129"
+explicit = true

@@ -1,0 +1,12 @@
+*
+!arguments
+!instantgs
+!lpipsPyTorch
+!scene
+!setup.py
+!train.py
+!utils
+!viewer
+!rtg-server
+**/__pycache__
+rtg-server/.venv

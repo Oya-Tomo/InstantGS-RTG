@@ -1,0 +1,26 @@
+services:
+  rtg-server:
+    build:
+      context: ..
+      dockerfile: rtg-server/Dockerfile
+      args:
+        # Compute capability of the GPU: 8.9 = RTX 40, 8.6 = RTX 30, 12.0 = RTX 50. Separate several with ";".
+        TORCH_CUDA_ARCH_LIST: ${TORCH_CUDA_ARCH_LIST:-8.9}
+    ports:
+      - "${RTG_PORT:-8443}:8443"
+    volumes:
+      - rtg-data:/data
+    # InstantGS decodes the photos of a scene into /dev/shm.
+    shm_size: 2gb
+    init: true
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+volumes:
+  rtg-data:

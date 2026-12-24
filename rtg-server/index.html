@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RTG</title>
+<style>
+  :root { color-scheme: dark; --bg: #101214; --panel: #1b1f23e6; --line: #343b42; --text: #eef1f3; --muted: #a3adb6; --accent: #ffb454; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, sans-serif; }
+  button, input { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; background: #262c32; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #201400; font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  a { color: inherit; }
+  #home { max-width: 680px; margin: 0 auto; padding: 32px 20px; }
+  #home form { display: flex; gap: 8px; margin: 24px 0; }
+  #home input { flex: 1; min-width: 0; }
+  #home ul { list-style: none; padding: 0; }
+  #home li a { display: flex; justify-content: space-between; gap: 16px; padding: 14px 4px; border-bottom: 1px solid var(--line); text-decoration: none; }
+  #home li span:last-child { color: var(--muted); white-space: nowrap; }
+  #capture { position: fixed; inset: 0; overflow: hidden; }
+  #view { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #capture header { position: absolute; inset: 0 0 auto; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; padding: 10px 16px; background: var(--panel); }
+  #capture h1 { font-size: 16px; margin: 0; }
+  #status { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .dock { position: absolute; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 12px; align-items: flex-end; pointer-events: none; }
+  .dock > * { pointer-events: auto; }
+  video { width: min(34vw, 260px); border-radius: 10px; background: #000; border: 2px solid var(--accent); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+  #error { position: fixed; top: 76px; left: 16px; right: 16px; margin: 0 auto; width: fit-content; padding: 8px 16px; border-radius: 8px; background: #6b2323; }
+</style>
+<script type="importmap">{ "imports": { "three": "/vendor/three.module.js", "three/addons/": "/vendor/addons/" } }</script>
+
+<main id="home" hidden>
+  <h1>シーン</h1>
+  <form id="create">
+    <input name="name" maxlength="80" required placeholder="新しいシーンの名前" aria-label="新しいシーンの名前">
+    <button class="primary">作成</button>
+  </form>
+  <ul id="scenes"></ul>
+</main>
+
+<main id="capture" hidden>
+  <canvas id="view"></canvas>
+  <header><a href="/">一覧</a><h1 id="name"></h1><span id="status" role="status"></span></header>
+  <div class="dock">
+    <video id="video" playsinline muted hidden></video>
+    <div class="controls">
+      <button class="primary" id="record">撮影を始める</button>
+      <button id="pick">写真を選ぶ</button>
+      <button id="recenter" hidden>最新の視点へ</button>
+      <input id="files" type="file" accept="image/*" multiple hidden>
+    </div>
+  </div>
+</main>
+<p id="error" role="alert" hidden></p>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+const id = new URLSearchParams(location.search).get("scene");
+
+function showError(error) {
+  $("error").textContent = error?.message ?? "";
+  $("error").hidden = !error;
+}
+
+async function api(path, options) {
+  let response;
+  try { response = await fetch(`/api/${path}`, options); }
+  catch { throw new Error("サーバーに接続できません"); }
+  if (response.ok) return response.json();
+  const { detail } = await response.json().catch(() => ({}));
+  throw new Error(typeof detail === "string" ? detail : `エラー ${response.status}`);
+}
+
+async function home() {
+  $("home").hidden = false;
+  const href = scene => `/?scene=${scene.id}`;
+  $("create").addEventListener("submit", async event => {
+    event.preventDefault();
+    try {
+      location.href = href(await api("scenes", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: new FormData(event.target).get("name") }) }));
+    } catch (error) { showError(error); }
+  });
+  for (const scene of await api("scenes")) {
+    const link = Object.assign(document.createElement("a"), { href: href(scene) });
+    for (const text of [scene.name, `写真 ${scene.image_count}枚`])
+      link.append(Object.assign(document.createElement("span"), { textContent: text }));
+    const item = document.createElement("li");
+    item.append(link);
+    $("scenes").append(item);
+  }
+}
+
+/** Shows one splat model and replaces it in place, keeping the viewpoint. */
+async function createViewer(canvas) {
+  const THREE = await import("three");
+  const { OrbitControls } = await import("three/addons/controls/OrbitControls.js");
+  const { SparkRenderer, SplatFileType, SplatMesh } = await import("/vendor/spark.module.js");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.01, 1000);
+  let controls = new OrbitControls(camera, canvas), mesh = null;
+  renderer.setClearColor(0x101214);
+  scene.add(new SparkRenderer({ renderer }));
+  new ResizeObserver(() => {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    camera.aspect = canvas.clientWidth / canvas.clientHeight;
+    camera.updateProjectionMatrix();
+  }).observe(canvas);
+  renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+
+  return {
+    async load(url) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("モデルを取得できません");
+      const next = new SplatMesh({ fileBytes: new Uint8Array(await response.arrayBuffer()),
+        fileType: SplatFileType.SPLAT });
+      await next.initialized;
+      scene.add(next);
+      if (mesh) { scene.remove(mesh); mesh.dispose(); }
+      mesh = next;
+    },
+    /** Moves to a photo's pose and orbits around the middle of the model. */
+    lookFrom({ position, forward, up }) {
+      const eye = new THREE.Vector3(...position), direction = new THREE.Vector3(...forward);
+      const centre = mesh.getBoundingBox(true).getCenter(new THREE.Vector3());
+      const distance = Math.max(centre.sub(eye).dot(direction), 1);
+      camera.up.set(...up);
+      camera.position.copy(eye);
+      controls.dispose();
+      controls = new OrbitControls(camera, canvas);  // It reads `up` only once.
+      controls.target.copy(eye).addScaledVector(direction, distance);
+    },
+  };
+}
+
+/** Takes photos while the camera moves and uploads them one at a time. */
+function createRecorder(video, upload, onStop) {
+  const LONG_SIDE = 1280, INTERVAL_MS = 700, PROBE = 32;
+  const MIN_CHANGE = 6;  // Mean grey-level change of the thumbnail that counts as camera motion.
+  const canvas = document.createElement("canvas");
+  const probe = Object.assign(document.createElement("canvas"), { width: PROBE, height: PROBE })
+    .getContext("2d", { willReadFrequently: true });
+  let timer = null, busy = false, last = null;
+
+  async function send(source, width, height) {
+    const scale = Math.min(1, LONG_SIDE / Math.max(width, height));
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+    await upload(await new Promise(done => canvas.toBlob(done, "image/jpeg", 0.9)));
+  }
+
+  function moved() {
+    probe.drawImage(video, 0, 0, PROBE, PROBE);
+    const { data } = probe.getImageData(0, 0, PROBE, PROBE);
+    let change = last ? 0 : Infinity;
+    for (let i = 1; last && i < data.length; i += 4) change += Math.abs(data[i] - last[i]);
+    if (change < MIN_CHANGE * PROBE * PROBE) return false;
+    last = data;
+    return true;
+  }
+
+  async function tick() {
+    if (busy || !video.videoWidth || !moved()) return;
+    busy = true;
+    try { await send(video, video.videoWidth, video.videoHeight); }
+    catch (error) { stop(error); }
+    finally { busy = false; }
+  }
+
+  function stop(error) {
+    clearInterval(timer);
+    timer = null;
+    video.srcObject?.getTracks().forEach(track => track.stop());
+    video.srcObject = null;
+    video.hidden = true;
+    onStop(error);
+  }
+
+  return {
+    get recording() { return timer !== null; },
+    stop,
+    async start() {
+      if (!navigator.mediaDevices) throw new Error("カメラを使うにはHTTPSで開いてください");
+      try {
+        video.srcObject = await navigator.mediaDevices.getUserMedia({ audio: false,
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      } catch { throw new Error("カメラを開けません。ブラウザの権限を確認してください"); }
+      video.hidden = false;
+      await video.play();
+      timer = setInterval(tick, INTERVAL_MS);
+    },
+    async addFiles(files) {
+      for (const file of files) {
+        const image = await createImageBitmap(file).catch(() => { throw new Error(`${file.name} を読み込めません`); });
+        await send(image, image.width, image.height);
+        image.close();
+      }
+    },
+  };
+}
+
+async function capture() {
+  const PHASES = { collecting: "撮影待ち", posing: "カメラ位置を推定中", training: "3DGSを生成中", ready: "",
+    failed: "生成に失敗しました。角度を変えた写真を足してください" };
+  $("capture").hidden = false;
+  let scene, shown = 0;
+
+  function update(next) {
+    scene = next;
+    const { image_count: count, min_images: minimum, model } = scene;
+    $("name").textContent = scene.name;
+    $("status").textContent = (count < minimum ? `写真 ${count}/${minimum}枚` : `写真 ${count}枚`)
+      + (model ? `（${model.registered_count}枚を反映） ` : " ") + PHASES[scene.phase];
+  }
+  function renderButton() { $("record").textContent = recorder.recording ? "撮影を止める" : "撮影を始める"; }
+
+  const recorder = createRecorder($("video"), async blob => update(await api(`scenes/${id}/images`,
+    { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob })),
+    error => { showError(error); renderButton(); });
+  $("record").addEventListener("click", async () => {
+    showError();
+    try { recorder.recording ? recorder.stop() : await recorder.start(); } catch (error) { showError(error); }
+    renderButton();
+  });
+  $("pick").addEventListener("click", () => $("files").click());
+  $("files").addEventListener("change", async event => {
+    showError();
+    try { await recorder.addFiles(event.target.files); } catch (error) { showError(error); }
+    event.target.value = "";
+  });
+  $("recenter").addEventListener("click", () => viewer.lookFrom(scene.model.view));
+
+  update(await api(`scenes/${id}`));
+  const viewer = await createViewer($("view"));
+  (async function poll() {
+    try {
+      update(await api(`scenes/${id}`));
+      const { model } = scene;
+      if (model && model.revision !== shown) {
+        await viewer.load(`/api/scenes/${id}/model.splat?revision=${model.revision}`);
+        if (!shown) viewer.lookFrom(model.view);
+        shown = model.revision;
+        $("recenter").hidden = false;
+      }
+    } catch (error) { showError(error); }
+    setTimeout(poll, 1000);
+  })();
+}
+
+(id ? capture() : home()).catch(showError);
+</script>
+</html>
