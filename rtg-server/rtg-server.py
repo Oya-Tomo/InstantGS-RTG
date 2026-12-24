@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 HERE = Path(__file__).resolve().parent
 INSTANTGS = Path("/opt/instantgs")
 DATA = Path("/data")
-MIN_IMAGES, MAX_IMAGES = 8, 200
+MIN_IMAGES, MAX_IMAGES = 8, 2000
 MAX_IMAGE_SIDE = 1600
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 log = logging.getLogger("uvicorn.error")

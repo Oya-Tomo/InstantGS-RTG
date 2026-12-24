@@ -10,8 +10,8 @@ services:
       - "${RTG_PORT:-8443}:8443"
     volumes:
       - rtg-data:/data
-    # InstantGS decodes the photos of a scene into /dev/shm.
-    shm_size: 2gb
+    # InstantGS decodes the photos of a scene into /dev/shm: 2000 photos of 1280x960 take 7.4 GB.
+    shm_size: 12gb
     init: true
     restart: unless-stopped
     deploy:
