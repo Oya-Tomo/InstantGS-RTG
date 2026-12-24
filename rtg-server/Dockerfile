@@ -4,27 +4,22 @@ COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv
 ENV UV_PYTHON_INSTALL_DIR=/opt/python UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy
 WORKDIR /src/rtg-server
 COPY rtg-server/pyproject.toml rtg-server/uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    apt-get update && apt-get install -y --no-install-recommends ca-certificates \
-    && uv sync --frozen --no-default-groups
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && uv sync --frozen --no-cache --group build
 
 FROM nvidia/cuda:12.9.1-devel-ubuntu24.04 AS instantgs
 RUN apt-get update && apt-get install -y --no-install-recommends glslang-tools libglfw3-dev libvulkan-dev
 COPY --from=python /usr/local/bin/uv /usr/local/bin/uv
-COPY --from=python /opt/python /opt/python
-COPY --from=python /opt/venv /opt/venv
-COPY rtg-server/pyproject.toml rtg-server/uv.lock /src/rtg-server/
-ENV UV_PYTHON_INSTALL_DIR=/opt/python UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy \
-    CUDA_HOME=/usr/local/cuda LIBRARY_PATH=/usr/local/cuda/lib64
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --project /src/rtg-server --no-default-groups --group build
+ENV CUDA_HOME=/usr/local/cuda LIBRARY_PATH=/usr/local/cuda/lib64
 COPY setup.py /src/
 COPY instantgs /src/instantgs
 COPY viewer /src/viewer
 # The GPU is not visible during a build, so its compute capability has to be named.
 ARG TORCH_CUDA_ARCH_LIST=8.9
-RUN cd /src && PATH=/opt/venv/bin:$PATH TORCH_CUDA_ARCH_LIST=$TORCH_CUDA_ARCH_LIST \
-    uv pip install --python /opt/venv --no-build-isolation --no-deps --target /opt/instantgs-build .
+# The environment is mounted, because a copy would take another 8 GB of build cache.
+RUN --mount=type=bind,from=python,source=/opt,target=/opt \
+    cd /src && PATH=/opt/venv/bin:$PATH TORCH_CUDA_ARCH_LIST=$TORCH_CUDA_ARCH_LIST \
+    uv pip install --python /opt/venv --no-cache --no-build-isolation --no-deps --target /instantgs .
 
 FROM ubuntu:24.04
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgomp1 openssl \
@@ -32,7 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && useradd --create-home rtg && install -d -o rtg -g rtg /data
 COPY --from=python /opt/python /opt/python
 COPY --from=python /opt/venv /opt/venv
-COPY --from=instantgs /opt/instantgs-build/ /opt/venv/lib/python3.11/site-packages/
+COPY --from=instantgs /instantgs/ /opt/venv/lib/python3.11/site-packages/
 COPY train.py /opt/instantgs/
 COPY arguments /opt/instantgs/arguments
 COPY lpipsPyTorch /opt/instantgs/lpipsPyTorch
