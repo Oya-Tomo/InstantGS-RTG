@@ -115,15 +115,15 @@ def jpeg_size(data: bytes):
 
 # --- Reconstruction -------------------------------------------------------------------------------------------------
 
-def solve_poses(images: Path, workspace: Path, dataset: Path):
-    """Write the photos that could be posed as an undistorted COLMAP dataset.
+def solve_poses(images: Path, workspace: Path, dataset: Path, image_count: int):
+    """Write those of the first photos that could be posed as an undistorted COLMAP dataset.
 
     Features, matches and the solved model stay in the workspace, so a round mostly pays for its new photos.
     """
     import pycolmap
 
     database, model = workspace / "database.db", workspace / "model"
-    names = sorted(path.name for path in images.iterdir())
+    names = sorted(path.name for path in images.iterdir())[:image_count]
     extraction = pycolmap.FeatureExtractionOptions()
     extraction.sift.max_num_features = 4096
     pycolmap.extract_features(database, images, names, pycolmap.CameraMode.SINGLE,
@@ -192,7 +192,8 @@ def reconstruct(scene: Scene):
     scene.attempted = image_count
     try:
         scene.phase = "posing"
-        subprocess.run([sys.executable, __file__, "solve", scene.images, scene.workspace, dataset], check=True)
+        subprocess.run([sys.executable, __file__, "solve", scene.images, scene.workspace, dataset,
+                        str(image_count)], check=True)
         posed = time.perf_counter()
         scene.phase = "training"
         shutil.rmtree(output, ignore_errors=True)
@@ -303,6 +304,6 @@ def serve():
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["solve"]:
-        solve_poses(*map(Path, sys.argv[2:]))
+        solve_poses(*map(Path, sys.argv[2:5]), int(sys.argv[5]))
     else:
         serve()
