@@ -33,6 +33,8 @@ COPY arguments /opt/instantgs/arguments
 COPY lpipsPyTorch /opt/instantgs/lpipsPyTorch
 COPY scene /opt/instantgs/scene
 COPY utils /opt/instantgs/utils
+# ADD would give directories it creates the mode of the file, which closes them to the rtg user.
+RUN mkdir -p /app/vendor/addons/controls /app/vendor/addons/postprocessing
 ADD --chmod=644 --checksum=sha256:c8211c69345d2e9949dc7a8ac969380497aa0600a5a8ac6a459c8cd02dd9cb8a \
     https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js /app/vendor/
 ADD --chmod=644 --checksum=sha256:eb077d2417f61d3e6d9264c317cabc4ea35769ed6b0ab533067292a550784c20 \
