@@ -60,7 +60,9 @@
 const $ = id => document.getElementById(id);
 const id = new URLSearchParams(location.search).get("scene");
 
+let shownError = null;
 function showError(error) {
+  shownError = error;
   $("error").textContent = error?.message ?? "";
   $("error").hidden = !error;
 }
@@ -68,7 +70,7 @@ function showError(error) {
 async function api(path, options) {
   let response;
   try { response = await fetch(`/api/${path}`, options); }
-  catch { throw new Error("サーバーに接続できません"); }
+  catch { throw Object.assign(new Error("サーバーに接続できません。つながり次第続けます"), { offline: true }); }
   if (response.ok) return response.json();
   const { detail } = await response.json().catch(() => ({}));
   throw new Error(typeof detail === "string" ? detail : `エラー ${response.status}`);
@@ -219,8 +221,20 @@ async function capture() {
   }
   function renderButton() { $("record").textContent = recorder.recording ? "撮影を止める" : "撮影を始める"; }
 
-  const recorder = createRecorder($("video"), async blob => update(await api(`scenes/${id}/images`,
-    { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob })),
+  /** Holds the photo until the server is reachable, so a short outage does not end the capture. */
+  async function upload(blob) {
+    for (;;) {
+      try {
+        return update(await api(`scenes/${id}/images`,
+          { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob }));
+      } catch (error) {
+        if (!error.offline) throw error;
+        showError(error);
+        await new Promise(done => setTimeout(done, 1000));
+      }
+    }
+  }
+  const recorder = createRecorder($("video"), upload,
     error => { showError(error); renderButton(); });
   $("record").addEventListener("click", async () => {
     showError();
@@ -240,6 +254,7 @@ async function capture() {
   (async function poll() {
     try {
       update(await api(`scenes/${id}`));
+      if (shownError?.offline) showError();
       const { model } = scene;
       if (model && model.revision !== shown) {
         await viewer.load(`/api/scenes/${id}/model.splat?revision=${model.revision}`);
